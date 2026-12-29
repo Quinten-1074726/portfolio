@@ -33,6 +33,8 @@ const threeColumns = landscape.length >= 3;
           class="lightbox-trigger"
           data-lightbox="gallery"
           data-src={big}
+          data-width={image.width}
+          data-height={image.height}
           data-alt={`${title} screenshot ${number}`}
           aria-label={`Enlarge ${title} screenshot ${number}`}
           data-reveal
@@ -57,6 +59,8 @@ const threeColumns = landscape.length >= 3;
           class="lightbox-trigger mb-6 break-inside-avoid"
           data-lightbox="gallery"
           data-src={big}
+          data-width={image.width}
+          data-height={image.height}
           data-alt={`${title} screenshot ${number}`}
           aria-label={`Enlarge ${title} screenshot ${number}`}
           data-reveal

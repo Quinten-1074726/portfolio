@@ -2,84 +2,244 @@
 // Lightbox: click a screenshot or design to see it big, with arrows to go to the next one.
 // Place it once on a page. Every element with data-lightbox="<group>" opens it;
 // the arrows go through the images of that same group (e.g. "gallery" or "designs").
-// Each trigger needs data-src (the big image) and data-alt.
+// Each trigger needs data-src (the big image), data-width + data-height (its size) and data-alt.
 // Keys: ← → to browse, Esc to close. On touch screens: swipe. Click next to the image to close.
-// Built on the native <dialog> element: it handles focus, Esc and the dark backdrop for us.
+//
+// Animations (Web Animations API, element.animate()):
+// - open: the image grows out of the thumbnail you clicked, close: it shrinks back into it
+// - browse: the old image slides out while the new one slides in, at the same time
+// Built on the native <dialog> element: it handles focus and keeps the page behind it inert.
 const button =
   "glass grid size-12 place-items-center rounded-full text-lg text-bone transition duration-300 hover:bg-glass-hover active:scale-[0.96]";
 ---
 
 <dialog data-lightbox-dialog aria-label="Image viewer" class="lightbox">
-  <div class="lightbox-stage" data-lightbox-stage>
-    <img data-lightbox-image alt="" class="lightbox-image" />
-  </div>
+  <div class="lightbox-backdrop" data-lightbox-backdrop></div>
+  <div class="lightbox-stage" data-lightbox-stage></div>
 
-  <p class="label absolute top-6 left-6 text-ash" data-lightbox-counter aria-live="polite"></p>
-  <button type="button" data-lightbox-close aria-label="Close" class:list={[button, "absolute top-4 right-4"]}>✕</button>
-  <button type="button" data-lightbox-prev aria-label="Previous image" class:list={[button, "lightbox-arrow left-4"]}>←</button>
-  <button type="button" data-lightbox-next aria-label="Next image" class:list={[button, "lightbox-arrow right-4"]}>→</button>
+  <div class="lightbox-controls" data-lightbox-controls>
+    <p class="label absolute top-6 left-6 text-ash" data-lightbox-counter aria-live="polite"></p>
+    <button type="button" data-lightbox-close aria-label="Close" class:list={[button, "absolute top-4 right-4"]}>✕</button>
+    <button type="button" data-lightbox-prev aria-label="Previous image" class:list={[button, "lightbox-arrow left-4"]}>←</button>
+    <button type="button" data-lightbox-next aria-label="Next image" class:list={[button, "lightbox-arrow right-4"]}>→</button>
+  </div>
 </dialog>
 
 <script>
   const dialog = document.querySelector("[data-lightbox-dialog]");
-  const image = dialog.querySelector("[data-lightbox-image]");
+  const backdrop = dialog.querySelector("[data-lightbox-backdrop]");
+  const stage = dialog.querySelector("[data-lightbox-stage]");
+  const controls = dialog.querySelector("[data-lightbox-controls]");
   const counter = dialog.querySelector("[data-lightbox-counter]");
   const prevButton = dialog.querySelector("[data-lightbox-prev]");
   const nextButton = dialog.querySelector("[data-lightbox-next]");
 
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const EASE = "cubic-bezier(0.22, 1, 0.36, 1)"; // fast start, long soft landing
+  const time = (ms) => (reduceMotion ? 0 : ms);
+
   let items = []; // the triggers of the group that is open
   let index = 0;
+  let current = null; // the <img> that is shown now
+  let closing = false;
 
-  function show(newIndex, direction = 0) {
-    index = (newIndex + items.length) % items.length; // wrap around: after the last comes the first
-    const item = items[index];
+  // ---- Loading: big images are fetched once and decoded before they appear (no half-drawn image)
+  const loaded = new Map();
+  function load(src) {
+    if (!loaded.has(src)) {
+      const img = new Image();
+      img.src = src;
+      loaded.set(src, img.decode().then(() => src, () => src));
+    }
+    return loaded.get(src);
+  }
+  const preloadAround = () => [index - 1, index + 1].forEach((i) => load(itemAt(i).dataset.src));
+  const itemAt = (i) => items[(i + items.length) % items.length];
 
-    // Restart the slide animation: direction -1 = from the left, 1 = from the right, 0 = zoom in
-    image.dataset.direction = String(direction);
-    image.classList.remove("is-shown");
-    void image.offsetWidth; // forces the browser to notice the class change, so the animation plays again
-
-    image.src = item.dataset.src;
-    image.alt = item.dataset.alt ?? "";
-    image.classList.add("is-shown");
-
-    counter.textContent = `${index + 1} / ${items.length}`;
-    const single = items.length < 2;
-    prevButton.hidden = single;
-    nextButton.hidden = single;
+  // ---- Size: as big as fits in the stage, never bigger than the image itself
+  function fit(item) {
+    const style = getComputedStyle(stage);
+    const maxW = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const maxH = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const w = Number(item.dataset.width);
+    const h = Number(item.dataset.height);
+    const scale = Math.min(maxW / w, maxH / h, 1);
+    return { width: w * scale, height: h * scale };
   }
 
+  function makeImage(item, src) {
+    const img = document.createElement("img");
+    img.className = "lightbox-image";
+    img.alt = item.dataset.alt ?? "";
+    img.draggable = false;
+    img.src = src;
+    const { width, height } = fit(item);
+    img.style.width = `${width}px`;
+    img.style.height = `${height}px`;
+    stage.append(img);
+    return img;
+  }
+
+  // Thumbnail of a trigger, if it is on screen (only then we grow from / shrink into it)
+  function visibleThumb(item) {
+    const thumb = item.querySelector("img");
+    const rect = thumb?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return null;
+    const onScreen = rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
+    return onScreen ? { thumb, rect } : null;
+  }
+
+  // Transform that puts the big image exactly on top of the thumbnail
+  // (plus the corner radius that looks the same as the thumbnail's while scaled down)
+  function onThumb(img, rect) {
+    const box = img.getBoundingClientRect();
+    const dx = rect.left + rect.width / 2 - (box.left + box.width / 2);
+    const dy = rect.top + rect.height / 2 - (box.top + box.height / 2);
+    const scale = rect.width / box.width;
+    return {
+      transform: `translate(${dx}px, ${dy}px) scale(${scale}, ${rect.height / box.height})`,
+      borderRadius: `${16 / scale}px`,
+    };
+  }
+
+  function updateCounter() {
+    counter.textContent = `${index + 1} / ${items.length}`;
+    prevButton.hidden = nextButton.hidden = items.length < 2;
+  }
+
+  // Show the big version as soon as it is ready (the thumbnail is shown in the meantime)
+  function upgrade(img, item) {
+    load(item.dataset.src).then((src) => {
+      if (img.isConnected) img.src = src;
+    });
+  }
+
+  // ---- Open
   function open(trigger) {
     items = [...document.querySelectorAll(`[data-lightbox="${trigger.dataset.lightbox}"]`)];
+    index = items.indexOf(trigger);
+    closing = false;
+    stage.replaceChildren();
     dialog.showModal();
-    show(items.indexOf(trigger));
+    updateCounter();
+
+    const found = visibleThumb(trigger);
+    // Start with the thumbnail that is already loaded, so the animation starts right away
+    current = makeImage(trigger, found?.thumb.currentSrc || trigger.dataset.src);
+    upgrade(current, trigger);
+
+    backdrop.animate({ opacity: [0, 1] }, { duration: time(450), easing: "ease-out" });
+    controls.animate({ opacity: [0, 1] }, { duration: time(300), delay: time(200), easing: "ease-out", fill: "backwards" });
+
+    if (found) {
+      found.thumb.style.visibility = "hidden"; // the image "lifts" out of the page
+      current.animate(
+        [onThumb(current, found.rect), { transform: "none", borderRadius: "16px" }],
+        { duration: time(550), easing: EASE },
+      );
+    } else {
+      current.animate({ opacity: [0, 1], transform: ["scale(0.96)", "none"] }, { duration: time(450), easing: EASE });
+    }
+    preloadAround();
   }
 
+  // ---- Browse: old image slides out, new one slides in (direction 1 = next, -1 = previous)
+  function go(direction) {
+    if (items.length < 2 || closing) return;
+    index = (index + direction + items.length) % items.length;
+    const item = items[index];
+    updateCounter();
+
+    const old = current;
+    old.getAnimations().forEach((animation) => animation.finish()); // fast clicking: jump to the end first
+    old.animate(
+      { opacity: [1, 0], transform: ["none", `translateX(${-direction * 8}%) scale(0.97)`] },
+      { duration: time(420), easing: EASE, fill: "forwards" },
+    ).finished.then(() => old.remove());
+
+    load(item.dataset.src).then((src) => {
+      if (items[index] !== item || closing) return; // clicked on again in the meantime
+      const img = makeImage(item, src);
+      current = img;
+      img.animate(
+        { opacity: [0, 1], transform: [`translateX(${direction * 8}%) scale(0.97)`, "none"] },
+        { duration: time(520), easing: EASE },
+      );
+    });
+    preloadAround();
+  }
+
+  // ---- Close: shrink back into the thumbnail (if it is on screen), otherwise fade out
+  async function close() {
+    if (closing || !dialog.open) return;
+    closing = true;
+    const item = items[index];
+    const found = visibleThumb(item);
+    const img = current;
+    img.getAnimations().forEach((animation) => animation.finish());
+
+    const imageOut = found
+      ? img.animate([{ transform: "none", borderRadius: "16px" }, onThumb(img, found.rect)], { duration: time(450), easing: EASE, fill: "forwards" })
+      : img.animate({ opacity: [1, 0], transform: ["none", "scale(0.96)"] }, { duration: time(300), easing: "ease-in", fill: "forwards" });
+    backdrop.animate({ opacity: [1, 0] }, { duration: time(400), easing: "ease-out", fill: "forwards" });
+    controls.animate({ opacity: [1, 0] }, { duration: time(150), fill: "forwards" });
+
+    await imageOut.finished;
+    if (found) found.thumb.style.visibility = "";
+    dialog.close();
+  }
+
+  // After closing: everything back to normal for the next time
+  dialog.addEventListener("close", () => {
+    stage.replaceChildren();
+    [backdrop, controls].forEach((el) => el.getAnimations().forEach((animation) => animation.cancel()));
+    items.forEach((item) => {
+      const thumb = item.querySelector("img");
+      if (thumb) thumb.style.visibility = "";
+    });
+    closing = false;
+  });
+
+  // ---- Events
   document.querySelectorAll("[data-lightbox]").forEach((trigger) => {
     trigger.addEventListener("click", () => open(trigger));
   });
 
-  prevButton.addEventListener("click", () => show(index - 1, -1));
-  nextButton.addEventListener("click", () => show(index + 1, 1));
-  dialog.querySelector("[data-lightbox-close]").addEventListener("click", () => dialog.close());
+  prevButton.addEventListener("click", () => go(-1));
+  nextButton.addEventListener("click", () => go(1));
+  dialog.querySelector("[data-lightbox-close]").addEventListener("click", close);
 
   // Click on the dark area (not on the image or a button) closes it
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog || event.target.hasAttribute("data-lightbox-stage")) dialog.close();
+  stage.addEventListener("click", (event) => {
+    if (event.target === stage) close();
+  });
+
+  // Esc: use our own close animation instead of closing at once
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
   });
 
   dialog.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowLeft") show(index - 1, -1);
-    if (event.key === "ArrowRight") show(index + 1, 1);
+    if (event.key === "ArrowLeft") go(-1);
+    if (event.key === "ArrowRight") go(1);
+  });
+
+  // Window resized while open: resize the image too
+  window.addEventListener("resize", () => {
+    if (!dialog.open || !current) return;
+    const { width, height } = fit(items[index]);
+    current.style.width = `${width}px`;
+    current.style.height = `${height}px`;
   });
 
   // Swipe on touch screens: at least 50px sideways
   let startX = null;
   dialog.addEventListener("touchstart", (event) => (startX = event.touches[0].clientX), { passive: true });
   dialog.addEventListener("touchend", (event) => {
-    if (startX === null || items.length < 2) return;
+    if (startX === null) return;
     const distance = event.changedTouches[0].clientX - startX;
-    if (Math.abs(distance) > 50) show(index + (distance < 0 ? 1 : -1), distance < 0 ? 1 : -1);
+    if (Math.abs(distance) > 50) go(distance < 0 ? 1 : -1);
     startX = null;
   });
 </script>

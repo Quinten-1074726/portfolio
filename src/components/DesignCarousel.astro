@@ -25,6 +25,8 @@ const arrowButton =
         class="lightbox-trigger w-[85%] shrink-0 snap-start sm:w-[60%] lg:w-[45%]"
         data-lightbox="designs"
         data-src={bigImages[index]}
+        data-width={image.width}
+        data-height={image.height}
         data-alt={`${title} design ${index + 1}`}
         aria-label={`Enlarge ${title} design ${index + 1}`}
       >
