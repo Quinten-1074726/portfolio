@@ -11,6 +11,7 @@ import Chip from "../../components/Chip.astro";
 import Collage from "../../components/Collage.astro";
 import DesignCarousel from "../../components/DesignCarousel.astro";
 import MediaPlaceholder from "../../components/MediaPlaceholder.astro";
+import Lightbox from "../../components/Lightbox.astro";
 import { getProjects, contextText } from "../../data/projects.js";
 import { getRepoInfo, languageColor } from "../../data/github.js";
 
@@ -208,6 +209,9 @@ const shareImage = cover ? (await getImage({ src: cover, width: 1200, format: "j
       </span>
     </a>
   </main>
+
+  <!-- Big image viewer for the collage and design images -->
+  {(gallery.length > 0 || designs.length > 0) && <Lightbox />}
 </BaseLayout>
 
 <script>

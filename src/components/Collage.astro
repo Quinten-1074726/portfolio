@@ -3,13 +3,20 @@
 // - portrait images (phone screens): side by side in a row, like phones on a table
 // - landscape images: masonry columns, every image keeps its own proportions (nothing is cropped)
 // A mix of both = the row of phones first, then the landscape images below it.
+// Every image is a button that opens it big in the Lightbox (group "gallery").
 // Usage: <Collage images={[img1, img2]} title="Vintro" />
-import { Image } from "astro:assets";
+import { Image, getImage } from "astro:assets";
 
 const { images = [], title } = Astro.props;
 
-// Keep the number of every image (screenshot 1, 2, ...) in gallery order for the alt text
-const numbered = images.map((image, index) => ({ image, number: index + 1 }));
+// Keep the number of every image (screenshot 1, 2, ...) in gallery order, plus a big version for the lightbox
+const numbered = await Promise.all(
+  images.map(async (image, index) => ({
+    image,
+    number: index + 1,
+    big: (await getImage({ src: image, width: Math.min(image.width, 2000), format: "webp" })).src,
+  })),
+);
 const portrait = numbered.filter(({ image }) => image.height > image.width);
 const landscape = numbered.filter(({ image }) => image.height <= image.width);
 
@@ -20,30 +27,48 @@ const threeColumns = landscape.length >= 3;
 <div class="grid gap-6">
   {portrait.length > 0 && (
     <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-5">
-      {portrait.map(({ image, number }) => (
-        <Image
-          src={image}
-          alt={`${title} screenshot ${number}`}
-          widths={[400, 700]}
-          sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
-          class="block w-full rounded-2xl border border-line"
+      {portrait.map(({ image, number, big }) => (
+        <button
+          type="button"
+          class="lightbox-trigger"
+          data-lightbox="gallery"
+          data-src={big}
+          data-alt={`${title} screenshot ${number}`}
+          aria-label={`Enlarge ${title} screenshot ${number}`}
           data-reveal
-        />
+        >
+          <Image
+            src={image}
+            alt={`${title} screenshot ${number}`}
+            widths={[400, 700]}
+            sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
+            class="block w-full rounded-2xl border border-line"
+          />
+        </button>
       ))}
     </div>
   )}
 
   {landscape.length > 0 && (
     <div class:list={["columns-1 gap-6 sm:columns-2", threeColumns && "xl:columns-3"]}>
-      {landscape.map(({ image, number }) => (
-        <Image
-          src={image}
-          alt={`${title} screenshot ${number}`}
-          widths={[600, 1000, 1400]}
-          sizes={threeColumns ? "(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw" : "(min-width: 640px) 50vw, 100vw"}
-          class="mb-6 block w-full break-inside-avoid rounded-2xl border border-line"
+      {landscape.map(({ image, number, big }) => (
+        <button
+          type="button"
+          class="lightbox-trigger mb-6 break-inside-avoid"
+          data-lightbox="gallery"
+          data-src={big}
+          data-alt={`${title} screenshot ${number}`}
+          aria-label={`Enlarge ${title} screenshot ${number}`}
           data-reveal
-        />
+        >
+          <Image
+            src={image}
+            alt={`${title} screenshot ${number}`}
+            widths={[600, 1000, 1400]}
+            sizes={threeColumns ? "(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw" : "(min-width: 640px) 50vw, 100vw"}
+            class="block w-full rounded-2xl border border-line"
+          />
+        </button>
       ))}
     </div>
   )}

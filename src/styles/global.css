@@ -510,3 +510,118 @@
 :root[data-theme="light"] .bg-scene {
   display: none;
 }
+
+/* ------------------------------------------------------------------
+   Lightbox (Lightbox.astro): big image viewer on project pages
+   ------------------------------------------------------------------ */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-bone);
+}
+
+.lightbox::backdrop {
+  background: rgb(5 6 8 / 0.92);
+  backdrop-filter: blur(8px);
+}
+
+/* Fade the whole viewer in when it opens */
+.lightbox[open],
+.lightbox[open]::backdrop {
+  animation: lightbox-fade 300ms ease-out;
+}
+
+.lightbox-stage {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 5rem 1rem;
+}
+@media (min-width: 640px) {
+  .lightbox-stage {
+    padding: 5rem 6rem; /* room for the arrows next to the image */
+  }
+}
+
+.lightbox-image {
+  max-width: 100%;
+  max-height: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  object-fit: contain;
+  user-select: none;
+}
+
+/* Every new image: zooms in (open) or slides in from the side (arrows / swipe) */
+.lightbox-image.is-shown {
+  animation: lightbox-in 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lightbox-image[data-direction="1"].is-shown {
+  animation-name: lightbox-from-right;
+}
+.lightbox-image[data-direction="-1"].is-shown {
+  animation-name: lightbox-from-left;
+}
+
+.lightbox-arrow {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+@media (max-width: 639px) {
+  /* Small screens: arrows at the bottom, out of the way of the image */
+  .lightbox-arrow {
+    top: auto;
+    bottom: 1rem;
+    translate: none;
+  }
+}
+
+@keyframes lightbox-fade {
+  from { opacity: 0; }
+}
+@keyframes lightbox-in {
+  from { opacity: 0; transform: scale(0.96); }
+}
+@keyframes lightbox-from-right {
+  from { opacity: 0; transform: translateX(40px); }
+}
+@keyframes lightbox-from-left {
+  from { opacity: 0; transform: translateX(-40px); }
+}
+
+/* No page scrolling behind the open viewer */
+html:has(.lightbox[open]) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lightbox[open],
+  .lightbox[open]::backdrop,
+  .lightbox-image.is-shown {
+    animation: none;
+  }
+}
+
+/* Thumbnails that open the lightbox: zoom cursor, the image lights up a little on hover */
+.lightbox-trigger {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+  border-radius: 1rem;
+}
+.lightbox-trigger img {
+  transition: filter 400ms ease, border-color 400ms ease;
+}
+.lightbox-trigger:hover img {
+  filter: brightness(1.12);
+  border-color: rgb(255 255 255 / 0.2);
+}

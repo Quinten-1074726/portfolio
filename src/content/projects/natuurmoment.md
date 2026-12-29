@@ -13,7 +13,7 @@ video: /projects/natuurmoment/preview.mp4
 cover: ./natuurmoment/1.png
 gallery: [./natuurmoment/1.png, ./natuurmoment/2.png, ./natuurmoment/3.png, ./natuurmoment/4.png, ./natuurmoment/5.png, ./natuurmoment/spelbeheerder1.png, ./natuurmoment/spelbeheerder2.png, ./natuurmoment/spelbeheerder3.png, ./natuurmoment/spelbeheerder4.png]
 designs: [./natuurmoment/wireframes.png, ./natuurmoment/styleguide.png]
-featured: true
+featured: false
 order: 2
 repo: HenkHR/NatuurMoment
 ---

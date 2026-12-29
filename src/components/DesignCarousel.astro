@@ -2,9 +2,14 @@
 // Horizontal carousel for design images (e.g. Figma). Swipe / scroll on its own (CSS scroll-snap);
 // the two arrow buttons are a small extra (script below).
 // Usage: <DesignCarousel images={[img1, img2]} title="Vintro" />
-import { Image } from "astro:assets";
+import { Image, getImage } from "astro:assets";
 
 const { images = [], title } = Astro.props;
+
+// Big version of every design for the Lightbox (group "designs")
+const bigImages = await Promise.all(
+  images.map(async (image) => (await getImage({ src: image, width: Math.min(image.width, 2400), format: "webp" })).src),
+);
 const arrowButton =
   "glass grid size-11 place-items-center rounded-full text-bone transition duration-300 hover:bg-glass-hover active:scale-[0.96]";
 ---
@@ -15,13 +20,22 @@ const arrowButton =
     class="flex snap-x snap-mandatory items-start gap-6 overflow-x-auto scroll-smooth pb-4 [scrollbar-width:thin]"
   >
     {images.map((image, index) => (
-      <Image
-        src={image}
-        alt={`${title} design ${index + 1}`}
-        widths={[800, 1400]}
-        sizes="(min-width: 1024px) 45vw, 85vw"
-        class="w-[85%] shrink-0 snap-start rounded-2xl border border-line sm:w-[60%] lg:w-[45%]"
-      />
+      <button
+        type="button"
+        class="lightbox-trigger w-[85%] shrink-0 snap-start sm:w-[60%] lg:w-[45%]"
+        data-lightbox="designs"
+        data-src={bigImages[index]}
+        data-alt={`${title} design ${index + 1}`}
+        aria-label={`Enlarge ${title} design ${index + 1}`}
+      >
+        <Image
+          src={image}
+          alt={`${title} design ${index + 1}`}
+          widths={[800, 1400]}
+          sizes="(min-width: 1024px) 45vw, 85vw"
+          class="block w-full rounded-2xl border border-line"
+        />
+      </button>
     ))}
   </div>
 

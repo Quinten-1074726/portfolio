@@ -1,0 +1,85 @@
+---
+// Lightbox: click a screenshot or design to see it big, with arrows to go to the next one.
+// Place it once on a page. Every element with data-lightbox="<group>" opens it;
+// the arrows go through the images of that same group (e.g. "gallery" or "designs").
+// Each trigger needs data-src (the big image) and data-alt.
+// Keys: ← → to browse, Esc to close. On touch screens: swipe. Click next to the image to close.
+// Built on the native <dialog> element: it handles focus, Esc and the dark backdrop for us.
+const button =
+  "glass grid size-12 place-items-center rounded-full text-lg text-bone transition duration-300 hover:bg-glass-hover active:scale-[0.96]";
+---
+
+<dialog data-lightbox-dialog aria-label="Image viewer" class="lightbox">
+  <div class="lightbox-stage" data-lightbox-stage>
+    <img data-lightbox-image alt="" class="lightbox-image" />
+  </div>
+
+  <p class="label absolute top-6 left-6 text-ash" data-lightbox-counter aria-live="polite"></p>
+  <button type="button" data-lightbox-close aria-label="Close" class:list={[button, "absolute top-4 right-4"]}>✕</button>
+  <button type="button" data-lightbox-prev aria-label="Previous image" class:list={[button, "lightbox-arrow left-4"]}>←</button>
+  <button type="button" data-lightbox-next aria-label="Next image" class:list={[button, "lightbox-arrow right-4"]}>→</button>
+</dialog>
+
+<script>
+  const dialog = document.querySelector("[data-lightbox-dialog]");
+  const image = dialog.querySelector("[data-lightbox-image]");
+  const counter = dialog.querySelector("[data-lightbox-counter]");
+  const prevButton = dialog.querySelector("[data-lightbox-prev]");
+  const nextButton = dialog.querySelector("[data-lightbox-next]");
+
+  let items = []; // the triggers of the group that is open
+  let index = 0;
+
+  function show(newIndex, direction = 0) {
+    index = (newIndex + items.length) % items.length; // wrap around: after the last comes the first
+    const item = items[index];
+
+    // Restart the slide animation: direction -1 = from the left, 1 = from the right, 0 = zoom in
+    image.dataset.direction = String(direction);
+    image.classList.remove("is-shown");
+    void image.offsetWidth; // forces the browser to notice the class change, so the animation plays again
+
+    image.src = item.dataset.src;
+    image.alt = item.dataset.alt ?? "";
+    image.classList.add("is-shown");
+
+    counter.textContent = `${index + 1} / ${items.length}`;
+    const single = items.length < 2;
+    prevButton.hidden = single;
+    nextButton.hidden = single;
+  }
+
+  function open(trigger) {
+    items = [...document.querySelectorAll(`[data-lightbox="${trigger.dataset.lightbox}"]`)];
+    dialog.showModal();
+    show(items.indexOf(trigger));
+  }
+
+  document.querySelectorAll("[data-lightbox]").forEach((trigger) => {
+    trigger.addEventListener("click", () => open(trigger));
+  });
+
+  prevButton.addEventListener("click", () => show(index - 1, -1));
+  nextButton.addEventListener("click", () => show(index + 1, 1));
+  dialog.querySelector("[data-lightbox-close]").addEventListener("click", () => dialog.close());
+
+  // Click on the dark area (not on the image or a button) closes it
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog || event.target.hasAttribute("data-lightbox-stage")) dialog.close();
+  });
+
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft") show(index - 1, -1);
+    if (event.key === "ArrowRight") show(index + 1, 1);
+  });
+
+  // Swipe on touch screens: at least 50px sideways
+  let startX = null;
+  dialog.addEventListener("touchstart", (event) => (startX = event.touches[0].clientX), { passive: true });
+  dialog.addEventListener("touchend", (event) => {
+    if (startX === null || items.length < 2) return;
+    const distance = event.changedTouches[0].clientX - startX;
+    if (Math.abs(distance) > 50) show(index + (distance < 0 ? 1 : -1), distance < 0 ? 1 : -1);
+    startX = null;
+  });
+</script>
